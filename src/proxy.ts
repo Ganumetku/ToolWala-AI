@@ -8,12 +8,12 @@ const LOCALES = ['hi', 'es', 'fr', 'de', 'pt', 'ar', 'id'];
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Apex to www 301 permanent redirect
   const hostHeader = (request.headers.get('host') || '').toLowerCase();
   const rawHost = hostHeader.split(':')[0];
-  if (rawHost === 'toolwala.co') {
-    const wwwUrl = new URL(request.nextUrl.pathname + request.nextUrl.search, 'https://www.toolwala.co');
-    return NextResponse.redirect(wwwUrl, { status: 301 });
+  // www → apex 301. Keep path + query. Apex (toolwala.co) is the canonical host.
+  if (rawHost === 'www.toolwala.co') {
+    const apexUrl = new URL(request.nextUrl.pathname + request.nextUrl.search, 'https://toolwala.co');
+    return NextResponse.redirect(apexUrl, { status: 301 });
   }
 
   // 0. 301 redirect accidental nested full URLs (e.g. /https://toolwala.co/...)
@@ -292,6 +292,7 @@ export async function proxy(request: NextRequest) {
 
   // Protect preview / staging deployments (non-canonical domains) from search indexing
   const isProductionDomain =
+    rawHost === 'toolwala.co' ||
     rawHost === 'www.toolwala.co' ||
     rawHost === 'localhost' ||
     rawHost === '127.0.0.1';

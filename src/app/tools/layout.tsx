@@ -10,9 +10,10 @@ interface ToolsLayoutProps {
 }
 
 export default function ToolsLayout({ children }: ToolsLayoutProps) {
-  const pathname = usePathname();
+  const pathname = usePathname() || '';
 
-  // Extract the slug from the path
+  // Extract the slug from the path. usePathname() is null during some
+  // Cloudflare Workers SSR passes, and calling split on null crashes every tool page.
   const segments = pathname.split('/').filter(Boolean);
   
   // Find index of 'tools' segment

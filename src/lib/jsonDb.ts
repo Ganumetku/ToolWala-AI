@@ -4,8 +4,14 @@ import path from 'path';
 const DATA_DIR = path.join(process.cwd(), 'src/data');
 
 function getFilePath(filename: string): string {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  // Reads must not throw on Cloudflare Workers. The project directory is not
+  // writable there, and mkdirSync rejects when src/data is absent from the bundle.
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+  } catch {
+    // Fall through. readJSON returns its default when the file cannot be opened.
   }
   return path.join(DATA_DIR, filename);
 }

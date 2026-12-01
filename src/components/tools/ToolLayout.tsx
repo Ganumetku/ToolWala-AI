@@ -14,7 +14,7 @@ interface ToolLayoutProps {
 
 export default function ToolLayout({ children, hideWorkflow = false }: ToolLayoutProps) {
   const { t, localizeHref } = useTranslation();
-  const pathname = usePathname();
+  const pathname = usePathname() || '';
 
   // Extract the active tool slug from pathname (works for localized routes and subpaths)
   const parts = pathname.split('/').filter(Boolean);

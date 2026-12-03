@@ -8,6 +8,7 @@ const SESSION_KEY = 'toolwala_session_id';
 const LAST_ACTIVITY_KEY = 'toolwala_last_activity';
 const SESSION_SYNCED_KEY = 'toolwala_session_synced';
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes inactivity timeout
+const syncedSessionsInMemory = new Set<string>();
 
 /**
  * Retrieves or initializes an anonymous, persistent visitor identity.
@@ -98,24 +99,31 @@ export function useAnalytics() {
       const visitorId = getOrCreateVisitorId();
       if (!sessionId) return;
 
+      const shouldSyncSession = isNewSession && !syncedSessionsInMemory.has(sessionId);
+      if (shouldSyncSession) {
+        syncedSessionsInMemory.add(sessionId);
+      }
+
       const response = await fetch('/api/analytics/track/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
           ...payload,
           visitorId,
           sessionId,
-          isNewSession,
+          isNewSession: shouldSyncSession,
           isWebDriver: typeof navigator !== 'undefined' ? Boolean((navigator as any).webdriver) : false,
         }),
       });
 
       if (response.ok) {
         // Mark session as synced in Supabase so subsequent route views avoid duplicate upserts
-        if (typeof window !== 'undefined' && isNewSession) {
+        if (typeof window !== 'undefined' && shouldSyncSession) {
           sessionStorage.setItem(SESSION_SYNCED_KEY, sessionId);
         }
       } else {
+        if (shouldSyncSession) syncedSessionsInMemory.delete(sessionId);
         console.warn('Telemetry request status code was not 200:', response.status);
       }
     } catch (err) {

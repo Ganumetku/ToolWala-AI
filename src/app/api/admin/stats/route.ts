@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isAdmin, createServiceClient } from '@/lib/supabase/server';
+import { isAdmin, createServiceClient, createRequestSupabaseClient } from '@/lib/supabase/server';
 import { getPublicTools } from '@/lib/tools-server';
 
 export const dynamic = 'force-dynamic';
@@ -9,39 +9,38 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServiceClient();
+  const supabase = createServiceClient() || (await createRequestSupabaseClient(request));
 
   let totalVisitors = 0;
   let totalUsage = 0;
 
   if (supabase) {
     const { count: visitorCount } = await supabase
-      .from('tool_analytics')
+      .from('visitor_sessions')
       .select('*', { count: 'exact', head: true })
-      .eq('event_type', 'visitor');
+      .eq('is_bot', false);
 
     const { count: usageCount } = await supabase
-      .from('tool_analytics')
+      .from('page_views')
       .select('*', { count: 'exact', head: true })
-      .eq('event_type', 'tool_run');
+      .eq('is_bot', false);
 
     totalVisitors = visitorCount || 0;
     totalUsage = usageCount || 0;
   }
 
   const publicTools = await getPublicTools();
-  const featured = publicTools.filter((t) => t.featured);
 
   return NextResponse.json({
     totalUsers: 0,
-    totalVisitors: totalVisitors || 48250,
-    totalUsage: totalUsage || publicTools.length * 100,
+    totalVisitors,
+    totalUsage,
     activeSessions: 0,
-    popularTools: featured.slice(0, 4).map((t) => ({
+    popularTools: publicTools.slice(0, 4).map((t) => ({
       name: t.title,
-      count: Math.floor(Math.random() * 10000) + 5000,
+      count: 0,
       category: t.category,
-      growth: `+${Math.floor(Math.random() * 20) + 5}%`,
+      growth: '+0%',
     })),
     recentLogs: [],
   });

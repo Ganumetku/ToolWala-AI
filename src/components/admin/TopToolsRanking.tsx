@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Trophy, Flame, Eye, ArrowUpRight } from 'lucide-react';
+import { Trophy, Flame } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { adminFetch } from '@/lib/admin-fetch';
 
 export interface ToolPerformance {
   id?: string;
@@ -111,7 +112,7 @@ export default function TopToolsRanking({ tools, title, subtitle, activeFilter, 
       const loadStandalone = async () => {
         setLoadingSelf(true);
         try {
-          const res = await fetch(`/api/analytics/dashboard?filter=${currentFilter}`);
+          const res = await adminFetch(`/api/analytics/dashboard?filter=${currentFilter}`);
           if (res.ok) {
             const data = await res.json();
             setFetchedTools(data.popularTools || []);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServiceClient } from '@/lib/supabase/server';
+import { createServiceClient, createPublicSupabaseClient } from '@/lib/supabase/server';
 import { userAgent } from 'next/server';
 import { toolsData } from '@/data/tools';
 import { classifyVisitor } from '@/lib/bot-detection';
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
 
     const resolvedVisitorId = visitorId || sessionId;
 
-    const supabase = createServiceClient();
+    const supabase = createServiceClient() || createPublicSupabaseClient();
     if (!supabase) {
       return NextResponse.json({ success: false, error: 'Database client initialization failed' }, { status: 500 });
     }
@@ -99,8 +99,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 6. Secure Session registration (Upsert visitor session with bot classification)
-    // Optimize for Supabase Free tier: only upsert if new session or first visit
-    if (isNewSession) {
+    // ignoreDuplicates preserves the original session created_at timestamp
+    const ensureSession = async () => {
       const { error: sessionError } = await supabase.from('visitor_sessions').upsert({
         session_id: sessionId,
         visitor_id: resolvedVisitorId,
@@ -113,16 +113,21 @@ export async function POST(request: NextRequest) {
         bot_category: botCategory,
         bot_name: botName,
         created_at: new Date().toISOString()
-      }, { onConflict: 'session_id' });
+      }, { onConflict: 'session_id', ignoreDuplicates: true });
 
       if (sessionError) {
         console.error('Failed to upsert visitor session:', sessionError);
       }
+      return sessionError;
+    };
+
+    if (isNewSession) {
+      await ensureSession();
     }
 
-    // 7. Route event to appropriate table
+    // 7. Route event to appropriate table (with FK recovery if session wasn't synced yet)
     if (type === 'visitor') {
-      const { error: err } = await supabase.from('page_views').insert({
+      const payload = {
         session_id: sessionId,
         visitor_id: resolvedVisitorId,
         route: resolvedRoute || bodyRoute || '/',
@@ -133,11 +138,20 @@ export async function POST(request: NextRequest) {
         is_bot: isBot,
         bot_category: botCategory,
         bot_name: botName
-      });
-      if (err) console.error('Failed to insert page view:', err);
+      };
+      let { error: err } = await supabase.from('page_views').insert(payload);
+      if (err?.code === '23503') {
+        await ensureSession();
+        const retry = await supabase.from('page_views').insert(payload);
+        err = retry.error;
+      }
+      if (err) {
+        console.error('Failed to insert page view:', err);
+        return NextResponse.json({ success: false, error: 'Failed to record page view' }, { status: 500 });
+      }
 
     } else if (type === 'tool_run') {
-      const { error: err } = await supabase.from('tool_usage').insert({
+      const usagePayload = {
         session_id: sessionId,
         tool_name: resolvedToolName || slug || 'Unknown Tool',
         category: resolvedCategory || 'Utility Tools',
@@ -148,7 +162,13 @@ export async function POST(request: NextRequest) {
         is_bot: isBot,
         bot_category: botCategory,
         bot_name: botName
-      });
+      };
+      let { error: err } = await supabase.from('tool_usage').insert(usagePayload);
+      if (err?.code === '23503') {
+        await ensureSession();
+        const retry = await supabase.from('tool_usage').insert(usagePayload);
+        err = retry.error;
+      }
       if (err) console.error('Failed to insert tool usage:', err);
 
       // Audit log event
@@ -168,7 +188,7 @@ export async function POST(request: NextRequest) {
 
     } else if (type === 'event') {
       const name = eventName || 'custom_event';
-      const { error: err } = await supabase.from('analytics_events').insert({
+      const eventPayload = {
         session_id: sessionId,
         event_name: name,
         tool_name: resolvedToolName || null,
@@ -180,7 +200,13 @@ export async function POST(request: NextRequest) {
         is_bot: isBot,
         bot_category: botCategory,
         bot_name: botName
-      });
+      };
+      let { error: err } = await supabase.from('analytics_events').insert(eventPayload);
+      if (err?.code === '23503') {
+        await ensureSession();
+        const retry = await supabase.from('analytics_events').insert(eventPayload);
+        err = retry.error;
+      }
       if (err) console.error('Failed to insert analytics event:', err);
 
       // If it's a calculator or major tool calculation trigger, also record tool usage

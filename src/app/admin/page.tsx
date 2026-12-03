@@ -18,47 +18,91 @@ import versionInfo from '@/data/version.json';
 interface DashboardStats {
   totalUsers: number;
   totalVisitors: number;
+  pageViews?: number;
   totalUsage: number;
   activeSessions: number;
+  todayUniqueVisitors?: number;
+  yesterdayUniqueVisitors?: number;
+  allTimeUniqueVisitors?: number;
+  allTimeSessions?: number;
+  allTimePageViews?: number;
+  humanVsBots?: {
+    humanSessions: number;
+    humanPageViews: number;
+    botSessions: number;
+    botPageViews: number;
+  };
   visitorsChange?: string;
+  viewsChange?: string;
   usagesChange?: string;
   activeChange?: string;
   popularTools: Array<{ id?: string; name: string; count?: number; views?: number; category?: string; growth?: string }>;
   recentLogs: Array<{ id: string; action: string; tool: string; user: string; status: string; time: string }>;
-  dailyUsageData?: Array<{ name: string; visitors: number; usage: number }>;
+  dailyUsageData?: Array<{ name: string; visitors: number; views?: number; sessions?: number; usage: number }>;
   topCountries?: Array<{ name: string; value: number; percentage?: string }>;
+  botStats?: {
+    totalBotSessions: number;
+    totalBotViews: number;
+    botPercentage: string;
+  };
 }
 
 const initialStats: DashboardStats = {
   totalUsers: 0,
   totalVisitors: 0,
+  pageViews: 0,
   totalUsage: 0,
   activeSessions: 0,
+  todayUniqueVisitors: 0,
+  yesterdayUniqueVisitors: 0,
+  allTimeUniqueVisitors: 0,
+  allTimeSessions: 0,
+  allTimePageViews: 0,
   popularTools: [],
   recentLogs: [],
-  dailyUsageData: []
+  dailyUsageData: [],
+  topCountries: []
 };
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats>(initialStats);
   const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [timeFilter, setTimeFilter] = useState<'today' | '7days' | '30days'>('today');
+  const [trafficType, setTrafficType] = useState<'human' | 'bot' | 'all'>('human');
 
-  const fetchStats = async (isManual = false, overrideFilter?: 'today' | '7days' | '30days') => {
+  const fetchStats = async (
+    isManual = false,
+    overrideFilter?: 'today' | '7days' | '30days',
+    overrideTraffic?: 'human' | 'bot' | 'all'
+  ) => {
     const activeFilterTarget = overrideFilter || timeFilter;
+    const activeTrafficTarget = overrideTraffic || trafficType;
     try {
-      const res = await adminFetch(`/api/analytics/dashboard?filter=${activeFilterTarget}`);
+      const res = await adminFetch(`/api/analytics/dashboard?filter=${activeFilterTarget}&trafficType=${activeTrafficTarget}`);
       if (res.ok) {
         const data = await res.json();
         setStats(data);
+        setSyncError(null);
         setLastUpdated(new Date().toLocaleTimeString());
         if (isManual) {
           toast.success(`Live database analytics sync complete (${activeFilterTarget === 'today' ? 'Today' : activeFilterTarget}).`);
         }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        const msg = errData.error || `HTTP ${res.status}`;
+        setSyncError(msg);
+        if (isManual) {
+          toast.error(`Analytics sync failed: ${msg}`);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch dashboard statistics", err);
+      setSyncError("Connection error");
+      if (isManual) {
+        toast.error("Failed to reach analytics server.");
+      }
     } finally {
       setLoading(false);
     }
@@ -66,15 +110,24 @@ export default function AdminDashboard() {
 
   const handleTimeFilterChange = (filter: 'today' | '7days' | '30days') => {
     setTimeFilter(filter);
-    fetchStats(false, filter);
+    fetchStats(false, filter, trafficType);
+  };
+
+  const handleTrafficTypeChange = (nextTraffic: 'human' | 'bot' | 'all') => {
+    setTrafficType(nextTraffic);
+    fetchStats(false, timeFilter, nextTraffic);
   };
 
   useEffect(() => {
-    fetchStats(false, timeFilter);
-    // Auto-refresh telemetry every 30 seconds for live active user tracking
-    const interval = setInterval(() => fetchStats(false, timeFilter), 30000);
+    fetchStats(false, timeFilter, trafficType);
+    // Auto-refresh telemetry every 30 seconds only when tab is visible
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchStats(false, timeFilter, trafficType);
+      }
+    }, 30000);
     return () => clearInterval(interval);
-  }, [timeFilter]);
+  }, [timeFilter, trafficType]);
 
   if (loading) {
     return (
@@ -148,36 +201,83 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-6 sm:space-y-10">
       {/* Introduction Notification banner */}
-      <div className="bg-blue-50 dark:bg-blue-600/10 border border-blue-200 dark:border-blue-500/20 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+      <div className={`${syncError ? 'bg-amber-50 dark:bg-amber-600/10 border-amber-200 dark:border-amber-500/20' : 'bg-blue-50 dark:bg-blue-600/10 border-blue-200 dark:border-blue-500/20'} border p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6`}>
         <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
-          <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className={`h-10 w-10 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl ${syncError ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'} flex items-center justify-center shrink-0`}>
             <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">Welcome back to ToolWala Control Center</h3>
-            <p className="text-xs text-slate-600 dark:text-gray-400 mt-0.5 sm:mt-1 font-medium">Production analytics tracking is active. Real-time visitor logs are synchronizing with Supabase.</p>
+            <p className="text-xs text-slate-600 dark:text-gray-400 mt-0.5 sm:mt-1 font-medium">
+              {syncError
+                ? `Analytics sync unavailable (${syncError}). Click Sync Analytics to retry.`
+                : 'Production analytics tracking is active. Real-time visitor logs are synchronizing with Supabase.'}
+            </p>
             
-            {/* Version Check Badge */}
+            {/* Version & Live GA Summary Badges */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2.5 sm:mt-3 text-[9px] font-sans font-semibold uppercase tracking-wider">
+              <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
+                Today: <span className="text-blue-600 dark:text-blue-400 font-mono">{(stats.todayUniqueVisitors ?? 0).toLocaleString()}</span>
+              </span>
+              <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
+                Yesterday: <span className="text-indigo-600 dark:text-indigo-400 font-mono">{(stats.yesterdayUniqueVisitors ?? 0).toLocaleString()}</span>
+              </span>
+              <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
+                Total Unique: <span className="text-emerald-600 dark:text-emerald-400 font-mono">{(stats.allTimeUniqueVisitors ?? 0).toLocaleString()}</span>
+              </span>
+              <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
+                Humans / Bots: <span className="text-slate-900 dark:text-white font-mono">{stats.humanVsBots?.humanSessions ?? 0} / {stats.humanVsBots?.botSessions ?? 0}</span>
+              </span>
               <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
                 Version: <span className="text-blue-600 dark:text-blue-400 font-mono">v{versionInfo.version}</span>
               </span>
               <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
                 Commit: <span className="text-purple-600 dark:text-purple-400 font-mono">{versionInfo.commit}</span>
               </span>
-              <span className="text-slate-600 dark:text-gray-400 flex items-center gap-1 bg-white dark:bg-white/5 px-2 py-0.5 rounded border border-slate-200 dark:border-white/5 shadow-xs">
-                Deployed: <span className="text-emerald-600 dark:text-emerald-400 font-mono">{new Date(versionInfo.deployedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</span>
-              </span>
             </div>
           </div>
         </div>
-        <div className="flex items-center sm:flex-col sm:items-end justify-between sm:justify-start gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-blue-200/60 dark:border-white/5">
-          <button
-            onClick={() => fetchStats(true)}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white border border-blue-500/30 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-semibold uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer shadow-sm shadow-blue-500/20"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Sync Analytics
-          </button>
+        <div className="flex flex-wrap items-center sm:flex-col sm:items-end justify-between sm:justify-start gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-blue-200/60 dark:border-white/5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex p-0.5 bg-white dark:bg-black/40 rounded-lg border border-slate-200 dark:border-white/10">
+              {(['today', '7days', '30days'] as const).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => handleTimeFilterChange(opt)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                    timeFilter === opt
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {opt === '7days' ? '7D' : opt === '30days' ? '30D' : 'Today'}
+                </button>
+              ))}
+            </div>
+            <div className="flex p-0.5 bg-white dark:bg-black/40 rounded-lg border border-slate-200 dark:border-white/10">
+              {(['human', 'bot', 'all'] as const).map((tt) => (
+                <button
+                  key={tt}
+                  type="button"
+                  onClick={() => handleTrafficTypeChange(tt)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                    trafficType === tt
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                      : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tt === 'human' ? 'Humans' : tt === 'bot' ? 'Bots' : 'All'}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => fetchStats(true)}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white border border-blue-500/30 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-semibold uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer shadow-sm shadow-blue-500/20"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Sync Analytics
+            </button>
+          </div>
           {lastUpdated && (
             <span className="text-[9px] text-slate-400 dark:text-gray-500 font-bold uppercase tracking-wider">
               Updated: {lastUpdated}
@@ -192,35 +292,35 @@ export default function AdminDashboard() {
           title="Unique Visitors" 
           value={stats.totalUsers.toLocaleString()} 
           icon={Users} 
-          change={stats.visitorsChange || "+0%"} 
+          change={stats.visitorsChange || "0.0%"} 
           isPositive={!(stats.visitorsChange || '').startsWith('-')} 
-          subtitle="vs. previous period"
+          subtitle={`Today: ${stats.todayUniqueVisitors ?? 0} • Yest: ${stats.yesterdayUniqueVisitors ?? 0}`}
           delay={0.05}
         />
         <StatCard 
           title="Total Sessions" 
           value={stats.totalVisitors.toLocaleString()} 
           icon={Eye} 
-          change={stats.visitorsChange || "+0%"} 
+          change={stats.visitorsChange || "0.0%"} 
           isPositive={!(stats.visitorsChange || '').startsWith('-')} 
-          subtitle="vs. previous period"
+          subtitle={`All-time: ${(stats.allTimeSessions ?? 0).toLocaleString()}`}
           delay={0.1}
         />
         <StatCard 
-          title="Tool Usage" 
-          value={stats.totalUsage.toLocaleString()} 
+          title="Page Views" 
+          value={(stats.pageViews ?? 0).toLocaleString()} 
           icon={Activity} 
-          change={stats.usagesChange || "+0%"} 
-          isPositive={!(stats.usagesChange || '').startsWith('-')} 
-          subtitle="vs. previous period"
+          change={stats.viewsChange || "0.0%"} 
+          isPositive={!(stats.viewsChange || '').startsWith('-')} 
+          subtitle={`All-time: ${(stats.allTimePageViews ?? 0).toLocaleString()}`}
           delay={0.15}
         />
         <StatCard 
           title="Active Visitors" 
           value={stats.activeSessions.toString()} 
           icon={Cpu} 
-          change={stats.activeChange || "+0%"} 
-          isPositive={!(stats.activeChange || '').startsWith('-')} 
+          change={stats.activeChange || "0"} 
+          isPositive={true} 
           subtitle="active in last 5m"
           delay={0.2}
         />

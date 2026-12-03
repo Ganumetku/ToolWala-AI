@@ -102,11 +102,21 @@ export function resolveAnalyticsTimeRange(
     prevStart = istToUtc(year, month, date - 59, 0, 0, 0, 0);
     prevEnd = istToUtc(year, month, date - 30, 23, 59, 59, 999);
   } else if (filter === 'custom' && startParam && endParam) {
-    currentStart = new Date(startParam);
-    currentEnd = new Date(endParam);
+    const parseIstDate = (val: string, endOfDay: boolean): Date => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val.trim());
+      if (m) {
+        const y = Number(m[1]);
+        const mo = Number(m[2]) - 1;
+        const d = Number(m[3]);
+        return endOfDay ? istToUtc(y, mo, d, 23, 59, 59, 999) : istToUtc(y, mo, d, 0, 0, 0, 0);
+      }
+      return new Date(val);
+    };
+    currentStart = parseIstDate(startParam, false);
+    currentEnd = parseIstDate(endParam, true);
     const duration = Math.abs(currentEnd.getTime() - currentStart.getTime());
     prevStart = new Date(currentStart.getTime() - duration);
-    prevEnd = new Date(currentStart.getTime());
+    prevEnd = new Date(currentStart.getTime() - 1);
   } else {
     // Default '7days': Last 7 calendar days in IST up to right now
     currentStart = istToUtc(year, month, date - 6, 0, 0, 0, 0);

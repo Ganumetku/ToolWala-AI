@@ -18,8 +18,18 @@ import { toast } from 'sonner';
 interface DashboardStats {
   totalUsers: number;
   totalVisitors: number;
+  pageViews?: number;
   totalUsage: number;
   activeSessions: number;
+  todayUniqueVisitors?: number;
+  yesterdayUniqueVisitors?: number;
+  allTimeUniqueVisitors?: number;
+  humanVsBots?: {
+    humanSessions: number;
+    humanPageViews: number;
+    botSessions: number;
+    botPageViews: number;
+  };
   visitorsChange?: string;
   viewsChange?: string;
   usagesChange?: string;
@@ -40,6 +50,7 @@ interface DashboardStats {
 export default function ToolAnalytics() {
   const [mounted, setMounted] = useState(false);
   const [filter, setFilter] = useState<'today' | '7days' | '30days' | 'custom'>('7days');
+  const [trafficType, setTrafficType] = useState<'human' | 'bot' | 'all'>('human');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -50,7 +61,7 @@ export default function ToolAnalytics() {
   const fetchStats = async (isManual = false) => {
     if (isManual) setIsRefreshing(true);
     try {
-      let url = `/api/analytics/dashboard?filter=${filter}`;
+      let url = `/api/analytics/dashboard?filter=${filter}&trafficType=${trafficType}`;
       if (filter === 'custom' && startDate && endDate) {
         url += `&start=${startDate}&end=${endDate}`;
       }
@@ -78,16 +89,18 @@ export default function ToolAnalytics() {
   useEffect(() => {
     setMounted(true);
     fetchStats();
-  }, [filter, startDate, endDate]);
+  }, [filter, trafficType, startDate, endDate]);
 
-  // Polling every 30 seconds for live telemetry updates
+  // Polling every 30 seconds for live telemetry updates (only when tab is visible)
   useEffect(() => {
     if (!mounted) return;
     const interval = setInterval(() => {
-      fetchStats(false);
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchStats(false);
+      }
     }, 30000);
     return () => clearInterval(interval);
-  }, [mounted, filter, startDate, endDate]);
+  }, [mounted, filter, trafficType, startDate, endDate]);
 
   const handleExport = (format: 'csv' | 'json') => {
     if (!stats) {
@@ -158,6 +171,23 @@ export default function ToolAnalytics() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
+          {/* Traffic Type Filters (Human vs Bots) */}
+          <div className="flex p-1 bg-slate-100 dark:bg-black/40 rounded-xl border border-slate-200 dark:border-white/5">
+            {(['human', 'bot', 'all'] as const).map((tt) => (
+              <button
+                key={tt}
+                onClick={() => setTrafficType(tt)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  trafficType === tt
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                    : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tt === 'human' ? 'Humans' : tt === 'bot' ? 'Bots' : 'All'}
+              </button>
+            ))}
+          </div>
+
           {/* Preset Filters */}
           <div className="flex p-1 bg-slate-100 dark:bg-black/40 rounded-xl border border-slate-200 dark:border-white/5">
             {(['today', '7days', '30days', 'custom'] as const).map((opt) => (
@@ -236,35 +266,35 @@ export default function ToolAnalytics() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard 
           title="Total Page Views" 
-          value={stats.totalVisitors.toLocaleString()} 
+          value={(stats.pageViews ?? 0).toLocaleString()} 
           icon={Eye} 
-          change={stats.viewsChange || "+0%"} 
+          change={stats.viewsChange || "0.0%"} 
           isPositive={!(stats.viewsChange || '').startsWith('-')} 
-          subtitle="runs in selected period"
+          subtitle={`Humans: ${stats.humanVsBots?.humanPageViews ?? 0} • Bots: ${stats.humanVsBots?.botPageViews ?? 0}`}
         />
         <StatCard 
           title="Unique Visitors" 
           value={stats.totalUsers.toLocaleString()} 
           icon={Users} 
-          change={stats.visitorsChange || "+0%"} 
+          change={stats.visitorsChange || "0.0%"} 
           isPositive={!(stats.visitorsChange || '').startsWith('-')} 
-          subtitle="vs. previous period"
+          subtitle={`Today: ${stats.todayUniqueVisitors ?? 0} • Yest: ${stats.yesterdayUniqueVisitors ?? 0}`}
         />
         <StatCard 
           title="Avg. Visit Duration" 
           value={stats.avgVisitDuration} 
           icon={Clock} 
-          change="+12s" 
+          change="0s" 
           isPositive={true} 
           subtitle="average session length"
         />
         <StatCard 
-          title="Conversion Rate" 
-          value={`${stats.conversionRate}%`} 
+          title="Total Sessions" 
+          value={stats.totalVisitors.toLocaleString()} 
           icon={TrendingUp} 
-          change={stats.usagesChange || "+0%"} 
-          isPositive={!(stats.usagesChange || '').startsWith('-')} 
-          subtitle="executions / views"
+          change={stats.visitorsChange || "0.0%"} 
+          isPositive={!(stats.visitorsChange || '').startsWith('-')} 
+          subtitle={`Active 5m: ${stats.activeSessions}`}
         />
       </div>
 
@@ -307,7 +337,7 @@ export default function ToolAnalytics() {
                     }}
                   />
                   <Area type="monotone" name="Page Views" dataKey="views" stroke="#2563eb" strokeWidth={2.5} fillOpacity={1} fill="url(#colorViews)" />
-                  <Area type="monotone" name="Tool Executions" dataKey="runs" stroke="#06b6d4" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRuns)" />
+                  <Area type="monotone" name="Unique Visitors" dataKey="visitors" stroke="#06b6d4" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRuns)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
@@ -348,7 +378,7 @@ export default function ToolAnalytics() {
               )}
               
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalVisitors.toLocaleString()}</span>
+                <span className="text-2xl font-black text-slate-900 dark:text-white">{(stats.pageViews ?? 0).toLocaleString()}</span>
                 <span className="text-[9px] font-black text-slate-400 dark:text-gray-500 uppercase tracking-widest mt-0.5">page views</span>
               </div>
             </div>

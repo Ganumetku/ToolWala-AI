@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 
 export const dynamic = 'force-dynamic';
@@ -85,10 +85,22 @@ export async function POST(request: NextRequest) {
 
     const userId = userData.user.id;
 
-    // Service role bypasses RLS — reliable profile lookup
-    const admin = getSupabaseAdmin();
+    // Service role bypasses RLS; fallback to user-scoped JWT client when service key is absent
+    let profileClient: SupabaseClient;
+    try {
+      profileClient = getSupabaseAdmin();
+    } catch {
+      profileClient = createClient(supabaseUrl, supabaseAnon, {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
+      });
+    }
 
-    const { data: profile, error: profileError } = await admin
+    const { data: profile, error: profileError } = await profileClient
       .from('profiles')
       .select('id, email, role, status')
       .eq('id', userId)

@@ -1,5 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
-import { createClient as createSupabaseJsClient, type User } from '@supabase/supabase-js';
+import { createClient as createSupabaseJsClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 
@@ -30,6 +30,7 @@ export async function createClient() {
 
 /**
  * Service-role client for admin API routes — never expose to browser.
+ * Returns null if SUPABASE_SERVICE_ROLE_KEY is missing in the runtime environment.
  * @deprecated Prefer `supabaseAdmin` from `@/lib/supabase-admin`.
  */
 export function createServiceClient() {
@@ -40,11 +41,61 @@ export function createServiceClient() {
   }
 }
 
+/**
+ * Public anon Supabase client for RLS-authorized inserts (e.g. analytics tracking)
+ * when SUPABASE_SERVICE_ROLE_KEY is unavailable in edge/worker runtimes.
+ */
+export function createPublicSupabaseClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey) return null;
+
+  return createSupabaseJsClient(url, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+export function getBearerToken(request?: Request): string | null {
+  const authHeader = request?.headers.get('authorization');
+  return authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+}
+
+export function createTokenSupabaseClient(token: string): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey || !token) return null;
+
+  return createSupabaseJsClient(url, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
+}
+
+/**
+ * Resolves a Supabase client scoped to the caller's authenticated session
+ * (Bearer token first, then HTTP cookies).
+ */
+export async function createRequestSupabaseClient(request?: Request): Promise<SupabaseClient | null> {
+  const token = getBearerToken(request);
+  if (token) {
+    const tokenClient = createTokenSupabaseClient(token);
+    if (tokenClient) return tokenClient;
+  }
+  try {
+    return await createClient();
+  } catch {
+    return null;
+  }
+}
+
 export { supabaseAdmin, createAdminClient, getSupabaseAdmin } from '@/lib/supabase-admin';
 
 async function getUserFromBearerToken(request: Request): Promise<User | null> {
-  const authHeader = request.headers.get('authorization');
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const token = getBearerToken(request);
   if (!token) return null;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -75,7 +126,7 @@ export async function getSession() {
   return getAuthUser();
 }
 
-async function checkAdminProfile(userId: string): Promise<boolean> {
+async function checkAdminProfile(userId: string, request?: Request): Promise<boolean> {
   try {
     const admin = getSupabaseAdmin();
     const { data: profile } = await admin
@@ -86,7 +137,8 @@ async function checkAdminProfile(userId: string): Promise<boolean> {
 
     return profile?.role === 'admin' && profile?.status === 'active';
   } catch {
-    const supabase = await createClient();
+    const supabase = await createRequestSupabaseClient(request);
+    if (!supabase) return false;
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, status')
@@ -100,5 +152,5 @@ async function checkAdminProfile(userId: string): Promise<boolean> {
 export async function isAdmin(request?: Request): Promise<boolean> {
   const user = await getAuthUser(request);
   if (!user) return false;
-  return checkAdminProfile(user.id);
+  return checkAdminProfile(user.id, request);
 }

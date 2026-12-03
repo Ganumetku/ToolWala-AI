@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isAdmin, createServiceClient } from '@/lib/supabase/server';
+import { isAdmin, createServiceClient, createRequestSupabaseClient } from '@/lib/supabase/server';
 import { getPublicTools } from '@/lib/tools-server';
 import { resolveAnalyticsTimeRange } from '@/lib/date-utils';
 
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const supabase = createServiceClient();
+    const supabase = createServiceClient() || (await createRequestSupabaseClient(request));
     if (!supabase) {
       return NextResponse.json({ error: 'Database connection failed' }, { status: 500 });
     }

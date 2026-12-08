@@ -10,6 +10,7 @@ import ToolArticle from '@/components/ToolArticle';
 import { toolArticles } from '@/data/toolArticles';
 import { formatBytes } from '@/lib/utils/format';
 import { uint8ArrayToArrayBuffer } from '@/lib/pdf/pdfUtils';
+import { compressPdfFile } from '@/lib/pdf/compressPdf';
 import { useTranslation } from '@/components/I18nContext';
 import ToolVisibilityGuard from '@/components/ToolVisibilityGuard';
 
@@ -25,9 +26,11 @@ export default function AadhaarPdfCompressor() {
     url: string;
     reductionPct: number;
     isCompliant: boolean;
+    alreadyOptimized: boolean;
   } | null>(null);
 
   const handleFiles = (fileList: FileList | File[]) => {
+    if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
     setSuccess(false);
     setCompressResult(null);
     setIsLocked(false);
@@ -48,21 +51,18 @@ export default function AadhaarPdfCompressor() {
     setSuccess(false);
 
     try {
-      const { PDFDocument } = await import('pdf-lib');
-      const arrayBuffer = await file.arrayBuffer();
-      
-      let pdfDoc;
+      const targetMaxBytes = 300 * 1024; // under 300KB limit
+      let result;
       try {
-        pdfDoc = await PDFDocument.load(arrayBuffer, { 
-          ignoreEncryption: false 
+        result = await compressPdfFile(file, {
+          targetMaxBytes,
+          ignoreEncryption: false,
         });
-      } catch (err: any) {
-        if (err.message?.includes('password') || err.message?.includes('encrypted')) {
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('password') || msg.includes('encrypted')) {
           setIsLocked(true);
-          // If password is provided, try reloading with it
           if (password) {
-            // pdf-lib does not fully support decrypting via password API directly in load options in standard packages
-            // but we can catch it or prompt the user. We will show custom feedback.
             throw new Error("Password decryption required. Please unlock your PDF before compression.");
           }
           setIsProcessing(false);
@@ -71,33 +71,37 @@ export default function AadhaarPdfCompressor() {
         throw err;
       }
 
-      const pdfBytes = await pdfDoc.save({ useObjectStreams: false });
-      const blob = new Blob([uint8ArrayToArrayBuffer(pdfBytes)], { type: "application/pdf" });
+      if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
+      const blob = new Blob([uint8ArrayToArrayBuffer(result.bytes)], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      const reductionPct = Math.max(0, ((file.size - pdfBytes.length) / file.size) * 100);
-      const isCompliant = pdfBytes.length <= 300 * 1024; // under 300KB limit
+      const isCompliant = result.finalSize <= targetMaxBytes;
 
       setCompressResult({
-        size: pdfBytes.length,
+        size: result.finalSize,
         url,
-        reductionPct,
-        isCompliant
+        reductionPct: result.reductionPct,
+        isCompliant,
+        alreadyOptimized: result.alreadyOptimized,
       });
       setSuccess(true);
-      if (isCompliant) {
+      if (result.alreadyOptimized && isCompliant) {
+        toast.info("PDF is already optimized and under the 300KB UIDAI limit!");
+      } else if (isCompliant) {
         toast.success("e-Aadhaar PDF compressed and UIDAI-compliant!");
       } else {
-        toast.warning("PDF compressed, but file size exceeds 300KB. Try lowering image density.");
+        toast.warning("PDF compressed, but file size exceeds 300KB. Try splitting or reducing page count.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || "Error optimizing PDF. The file may be password-protected or corrupted.");
+      const msg = err instanceof Error ? err.message : '';
+      toast.error(msg || "Error optimizing PDF. The file may be password-protected or corrupted.");
     } finally {
       setIsProcessing(false);
     }
   };
 
   const resetAll = () => {
+    if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
     setFile(null);
     setCompressResult(null);
     setSuccess(false);
@@ -166,12 +170,18 @@ export default function AadhaarPdfCompressor() {
                       {compressResult.isCompliant ? <CheckCircle className="w-8 h-8" /> : <ShieldAlert className="w-8 h-8" />}
                     </div>
                     <h4 className="text-2xl font-black tracking-tight mb-2 text-slate-900 dark:text-white">
-                      {compressResult.isCompliant ? 'UIDAI-Compliant Output!' : 'Compressed!'}
+                      {compressResult.alreadyOptimized && compressResult.isCompliant
+                        ? 'Already Optimized & UIDAI-Compliant!'
+                        : compressResult.isCompliant
+                          ? 'UIDAI-Compliant Output!'
+                          : 'Compressed!'}
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-gray-400 max-w-sm mx-auto">
-                      {compressResult.isCompliant 
-                        ? 'Your Aadhaar PDF is optimized and under the 300KB limit, ready for UIDAI portal submissions.' 
-                        : 'Optimization finished, but the file size is still above the 300KB UIDAI portal limit.'}
+                      {compressResult.alreadyOptimized && compressResult.isCompliant
+                        ? 'Your Aadhaar PDF is already compact and under the 300KB limit, so the original file was kept with full quality.'
+                        : compressResult.isCompliant
+                          ? 'Your Aadhaar PDF is optimized and under the 300KB limit, ready for UIDAI portal submissions.'
+                          : 'Optimization finished, but the file size is still above the 300KB UIDAI portal limit.'}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs font-black uppercase tracking-widest mt-8 bg-white dark:bg-[#030712] w-fit mx-auto px-8 py-5 rounded-2xl border border-slate-200 dark:border-white/5 shadow-sm">
                       <div>

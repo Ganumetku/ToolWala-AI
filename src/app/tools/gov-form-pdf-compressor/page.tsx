@@ -10,6 +10,7 @@ import ToolArticle from '@/components/ToolArticle';
 import { toolArticles } from '@/data/toolArticles';
 import { formatBytes } from '@/lib/utils/format';
 import { uint8ArrayToArrayBuffer } from '@/lib/pdf/pdfUtils';
+import { compressPdfFile } from '@/lib/pdf/compressPdf';
 import { useTranslation } from '@/components/I18nContext';
 import ToolVisibilityGuard from '@/components/ToolVisibilityGuard';
 
@@ -39,9 +40,11 @@ export default function GovFormPdfCompressor() {
     url: string;
     reductionPct: number;
     isCompliant: boolean;
+    alreadyOptimized: boolean;
   } | null>(null);
 
   const handleFiles = (fileList: FileList | File[]) => {
+    if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
     setSuccess(false);
     setCompressResult(null);
     const filesArray = Array.isArray(fileList) ? fileList : Array.from(fileList);
@@ -60,29 +63,32 @@ export default function GovFormPdfCompressor() {
     setSuccess(false);
 
     try {
-      const { PDFDocument } = await import('pdf-lib');
-      const arrayBuffer = await file.arrayBuffer();
-      const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-      const pdfBytes = await pdfDoc.save({ useObjectStreams: false });
+      const result = await compressPdfFile(file, {
+        targetMaxBytes: activeLimit.maxBytes,
+        ignoreEncryption: true,
+      });
 
-      const blob = new Blob([uint8ArrayToArrayBuffer(pdfBytes)], { type: "application/pdf" });
+      if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
+      const blob = new Blob([uint8ArrayToArrayBuffer(result.bytes)], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      const reductionPct = Math.max(0, ((file.size - pdfBytes.length) / file.size) * 100);
-      const isCompliant = pdfBytes.length <= activeLimit.maxBytes;
+      const isCompliant = result.finalSize <= activeLimit.maxBytes;
 
       setCompressResult({
-        size: pdfBytes.length,
+        size: result.finalSize,
         url,
-        reductionPct,
-        isCompliant
+        reductionPct: result.reductionPct,
+        isCompliant,
+        alreadyOptimized: result.alreadyOptimized,
       });
       setSuccess(true);
-      if (isCompliant) {
+      if (result.alreadyOptimized && isCompliant) {
+        toast.info("PDF is already optimized and matches the target portal limit!");
+      } else if (isCompliant) {
         toast.success("PDF compressed successfully and matches portal limit!");
       } else {
         toast.warning("PDF optimized, but still exceeds target portal limit. Try splitting pages.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       toast.error("Error optimizing PDF. The file may be password-protected or corrupted.");
     } finally {
@@ -91,6 +97,7 @@ export default function GovFormPdfCompressor() {
   };
 
   const resetAll = () => {
+    if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
     setFile(null);
     setCompressResult(null);
     setSuccess(false);
@@ -175,12 +182,18 @@ export default function GovFormPdfCompressor() {
                       {compressResult.isCompliant ? <CheckCircle className="w-8 h-8" /> : <ShieldAlert className="w-8 h-8" />}
                     </div>
                     <h4 className="text-2xl font-black tracking-tight mb-2 text-slate-900 dark:text-white">
-                      {compressResult.isCompliant ? 'Portal Upload Ready!' : 'Optimization Limit Alert!'}
+                      {compressResult.alreadyOptimized && compressResult.isCompliant
+                        ? 'Already Optimized & Portal Ready!'
+                        : compressResult.isCompliant
+                          ? 'Portal Upload Ready!'
+                          : 'Optimization Limit Alert!'}
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-gray-400 max-w-sm mx-auto font-medium">
-                      {compressResult.isCompliant 
-                        ? `Your PDF file size is successfully compressed under the targeted ${formatBytes(activeLimit.maxBytes)} limit for easy portal upload.` 
-                        : `Optimization complete, but size exceeds the selected portal upload limit of ${formatBytes(activeLimit.maxBytes)}.`}
+                      {compressResult.alreadyOptimized && compressResult.isCompliant
+                        ? `Your PDF is already compact and under the ${formatBytes(activeLimit.maxBytes)} limit, so the original file was kept with full quality.`
+                        : compressResult.isCompliant
+                          ? `Your PDF file size is successfully compressed under the targeted ${formatBytes(activeLimit.maxBytes)} limit for easy portal upload.`
+                          : `Optimization complete, but size exceeds the selected portal upload limit of ${formatBytes(activeLimit.maxBytes)}.`}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs font-black uppercase tracking-widest mt-8 bg-white dark:bg-[#030712] w-fit mx-auto px-8 py-5 rounded-2xl border border-slate-200 dark:border-white/5 shadow-sm">
                       <div>

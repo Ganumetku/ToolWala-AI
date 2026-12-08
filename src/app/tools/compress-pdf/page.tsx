@@ -16,6 +16,7 @@ import ToolResultScreen from '@/components/tools/ToolResultScreen';
 import { toolArticles } from '@/data/toolArticles';
 import { formatBytes } from '@/lib/utils/format';
 import { uint8ArrayToArrayBuffer } from '@/lib/pdf/pdfUtils';
+import { compressPdfFile } from '@/lib/pdf/compressPdf';
 import { useTranslation } from '@/components/I18nContext';
 
 export type CompressionPreset = 'low' | 'medium' | 'high' | 'maximum';
@@ -29,7 +30,7 @@ interface PresetOption {
   avgReductionPct: number;
   stars: number;
   qualityLabel: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
 }
 
 export default function CompressPdf() {
@@ -169,28 +170,34 @@ export default function CompressPdf() {
     if (!file) return;
     setIsProcessing(true);
     setSuccess(false);
-    setProgress(15);
+    setProgress(10);
 
     try {
-      const { PDFDocument } = await import('pdf-lib');
-      setProgress(40);
-      const arrayBuffer = await file.arrayBuffer();
-      const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-      setProgress(65);
+      const allowRasterCompression =
+        !preserveImages || selectedPreset === 'high' || selectedPreset === 'maximum';
+      const rasterSteps =
+        selectedPreset === 'maximum' || sliderVal >= 80
+          ? [{ scale: 1.0, quality: 0.45 }, { scale: 0.85, quality: 0.36 }]
+          : selectedPreset === 'high' || sliderVal >= 55
+            ? [{ scale: 1.3, quality: 0.62 }]
+            : [{ scale: 1.5, quality: 0.78 }];
 
-      // Perform real PDF-lib optimization
-      const useObjectStreams = selectedPreset === 'high' || selectedPreset === 'maximum';
-      const pdfBytes = await pdfDoc.save({ useObjectStreams });
-      setProgress(90);
+      const result = await compressPdfFile(file, {
+        ignoreEncryption: true,
+        stripMetadata: !preserveMetadata,
+        allowRasterCompression,
+        rasterSteps,
+        onProgress: (pct) => setProgress(pct),
+      });
 
-      const blob = new Blob([uint8ArrayToArrayBuffer(pdfBytes)], { type: "application/pdf" });
+      if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
+      const blob = new Blob([uint8ArrayToArrayBuffer(result.bytes)], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      
-      // STRICT ACCURACY: Use true compressed byte count from engine
-      const actualSize = pdfBytes.length;
-      const spaceSaved = Math.max(0, file.size - actualSize);
-      const actualReductionPct = file.size > 0 
-        ? Math.max(0, Number((((file.size - actualSize) / file.size) * 100).toFixed(1)))
+
+      const actualSize = result.finalSize;
+      const spaceSaved = Math.max(0, result.originalSize - actualSize);
+      const actualReductionPct = result.originalSize > 0
+        ? Math.max(0, Number(result.reductionPct.toFixed(1)))
         : 0;
 
       const status = actualReductionPct > 0 ? "Compressed Successfully" : "Already Optimized";
@@ -206,15 +213,17 @@ export default function CompressPdf() {
 
       setProgress(100);
       setSuccess(true);
-      
+
       if (actualReductionPct > 30) {
         toast.success(`Excellent compression! Reduced size by ${actualReductionPct}%.`);
+      } else if (actualReductionPct === 0) {
+        toast.info("PDF is already optimized. Kept original file so size does not increase.");
       } else if (actualReductionPct < 10) {
         toast.info("PDF processed. File was already highly optimized.");
       } else {
         toast.success("PDF compressed successfully!");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       toast.error("Error compressing PDF. The file may be password-protected or corrupted.");
     } finally {
@@ -229,6 +238,7 @@ export default function CompressPdf() {
   };
 
   const resetAll = () => {
+    if (compressResult?.url) URL.revokeObjectURL(compressResult.url);
     setFile(null);
     setCompressResult(null);
     setSuccess(false);
@@ -289,8 +299,12 @@ export default function CompressPdf() {
               {success && compressResult && (
                 <div className="space-y-6">
                   <ToolResultScreen
-                    title="PDF Compressed Successfully!"
-                    description={`Your PDF file "${file.name}" was compressed privately in your browser.`}
+                    title={compressResult.actualReductionPct > 0 ? "PDF Compressed Successfully!" : "PDF is Already Optimized"}
+                    description={
+                      compressResult.actualReductionPct > 0
+                        ? `Your PDF file "${file.name}" was compressed privately in your browser.`
+                        : `Your PDF "${file.name}" is already compact, so the original file was preserved.`
+                    }
                     originalSizeBytes={file.size}
                     finalSizeBytes={compressResult.actualSize}
                     processingTimeMs={1400}

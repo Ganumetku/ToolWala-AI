@@ -41,10 +41,8 @@ export async function generateMetadata(): Promise<Metadata> {
   let seoDescription = category.seoDescription;
 
   try {
-    const fs = await import('fs');
-    const path = await import('path');
-    const messagesPath = path.join(process.cwd(), 'messages', `${locale}.json`);
-    const messages = JSON.parse(fs.readFileSync(messagesPath, 'utf8'));
+    const { loadTranslations } = await import('@/lib/i18n');
+    const messages = await loadTranslations(locale);
     if (messages.categories?.[category.id]) {
       seoTitle = messages.categories[category.id].seoTitle || seoTitle;
       seoDescription = messages.categories[category.id].seoDescription || seoDescription;
@@ -66,10 +64,8 @@ export default async function Page() {
   let seoDescription = category.seoDescription;
 
   try {
-    const fs = await import('fs');
-    const path = await import('path');
-    const messagesPath = path.join(process.cwd(), 'messages', `${locale}.json`);
-    const messages = JSON.parse(fs.readFileSync(messagesPath, 'utf8'));
+    const { loadTranslations } = await import('@/lib/i18n');
+    const messages = await loadTranslations(locale);
     if (messages.categories?.[category.id]) {
       seoTitle = messages.categories[category.id].seoTitle || seoTitle;
       seoDescription = messages.categories[category.id].seoDescription || seoDescription;
@@ -106,8 +102,8 @@ export default async function Page() {
     'description': seoDescription,
     'isPartOf': {
       '@type': 'WebSite',
-      '@id': 'https://www.toolwala.co/#website',
-      'url': 'https://www.toolwala.co/',
+      '@id': 'https://toolwala.co/#website',
+      'url': 'https://toolwala.co/',
       'name': 'ToolWala'
     },
     'about': {
@@ -120,7 +116,7 @@ export default async function Page() {
       'itemListElement': categoryTools.map((tool, index) => ({
         '@type': 'ListItem',
         'position': index + 1,
-        'url': `https://www.toolwala.co${locale === 'en' ? '' : '/' + locale}${tool.href}`
+        'url': `https://toolwala.co${locale === 'en' ? '' : '/' + locale}${tool.href}`
       }))
     }
   };

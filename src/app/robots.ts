@@ -4,7 +4,7 @@ import { getEnabledLocales } from '@/lib/languages';
 export const revalidate = 86400; // Regenerate robots.txt at most once per day
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.toolwala.co';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://toolwala.co';
 
   // Protect Vercel preview deployments from search engine crawling
   const isPreview = process.env.VERCEL_ENV === 'preview' || process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview';

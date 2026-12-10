@@ -96,14 +96,23 @@ function jsonToBlog(row: ReturnType<typeof jsonDb.getBlogs>[number]): BlogPost {
     updatedAt: row.updatedAt,
     author: row.author,
     seoMetadata: row.seoMetadata,
-    faqs: (row as BlogPost).faqs ?? [],
+    faqs: parseFaqs((row as unknown as BlogPost).faqs),
     relatedToolSlugs: (row as BlogPost).relatedToolSlugs ?? [],
     viewCount: (row as BlogPost).viewCount ?? 0,
     readingTime: row.readingTime,
   };
 }
 
+function hasSupabaseAdminEnv(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
+
 async function fetchFromSupabase(): Promise<BlogPost[] | null> {
+  if (!hasSupabaseAdminEnv()) return null;
+
   try {
     const { data, error } = await supabaseAdmin
       .from('blog_posts')
@@ -115,6 +124,29 @@ async function fetchFromSupabase(): Promise<BlogPost[] | null> {
       throw error;
     }
 
+    return (data as DbBlogPost[]).map(dbToBlog);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPublicFromSupabaseAnon(): Promise<BlogPost[] | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey) return null;
+
+  try {
+    const { createClient } = await import('@supabase/supabase-js');
+    const client = createClient(url, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data, error } = await client
+      .from('blog_posts')
+      .select('*')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false, nullsFirst: false });
+
+    if (error) return null;
     return (data as DbBlogPost[]).map(dbToBlog);
   } catch {
     return null;
@@ -153,7 +185,20 @@ export async function getAllBlogs(): Promise<BlogPost[]> {
 
 /** Published blogs for public pages */
 export async function getPublicBlogs(): Promise<BlogPost[]> {
-  const all = await getAllBlogs();
+  let all: BlogPost[];
+  if (hasSupabaseAdminEnv()) {
+    all = await getAllBlogs();
+  } else {
+    const jsonBlogs = jsonDb.getBlogs().map(jsonToBlog);
+    const anonDb = await fetchPublicFromSupabaseAnon();
+    if (anonDb && anonDb.length > 0) {
+      const dbSlugs = new Set(anonDb.map((b) => b.slug));
+      all = [...anonDb, ...jsonBlogs.filter((b) => !dbSlugs.has(b.slug))];
+    } else {
+      all = jsonBlogs;
+    }
+  }
+
   return all
     .filter((b) => b.status === 'published')
     .sort((a, b) => {
@@ -164,16 +209,39 @@ export async function getPublicBlogs(): Promise<BlogPost[]> {
 }
 
 export async function getBlogBySlug(slug: string): Promise<BlogPost | null> {
-  try {
-    const { data, error } = await supabaseAdmin
-      .from('blog_posts')
-      .select('*')
-      .eq('slug', slug)
-      .single();
+  if (hasSupabaseAdminEnv()) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('blog_posts')
+        .select('*')
+        .eq('slug', slug)
+        .single();
 
-    if (!error && data) return dbToBlog(data as DbBlogPost);
-  } catch {
-    // fall through
+      if (!error && data) return dbToBlog(data as DbBlogPost);
+    } catch {
+      // fall through
+    }
+  } else {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (url && anonKey) {
+      try {
+        const { createClient } = await import('@supabase/supabase-js');
+        const client = createClient(url, anonKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+        const { data, error } = await client
+          .from('blog_posts')
+          .select('*')
+          .eq('slug', slug)
+          .eq('status', 'published')
+          .single();
+
+        if (!error && data) return dbToBlog(data as DbBlogPost);
+      } catch {
+        // fall through
+      }
+    }
   }
 
   const json = jsonDb.getBlogs().find((b) => b.slug === slug);

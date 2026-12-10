@@ -53,7 +53,7 @@ export default function ToolSchema({
   url,
   category = 'Utility Tools',
   slug,
-  imageUrl = 'https://www.toolwala.co/icon-512.png',
+  imageUrl = 'https://toolwala.co/icon-512.png',
   ratingValue,
   ratingCount,
   faqs = [],
@@ -93,12 +93,12 @@ export default function ToolSchema({
     },
     publisher: {
       '@type': 'Organization',
-      '@id': 'https://www.toolwala.co/#organization',
+      '@id': 'https://toolwala.co/#organization',
       name: 'ToolWala',
-      url: 'https://www.toolwala.co/',
+      url: 'https://toolwala.co/',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://www.toolwala.co/icon-512.png',
+        url: 'https://toolwala.co/icon-512.png',
       },
     },
   };

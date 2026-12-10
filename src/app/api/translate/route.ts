@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import bundledUiTranslations from '@/data/ui_translations.json';
 
 const CACHE_FILE = path.join(process.cwd(), 'src/data/ui_translations.json');
 
@@ -10,10 +11,10 @@ function loadCache(): Record<string, string> {
     if (fs.existsSync(CACHE_FILE)) {
       return JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
     }
-  } catch (err) {
-    console.error('Failed to read ui_translations.json:', err);
+  } catch {
+    // Fall back to bundled ui_translations.json on read-only/serverless runtimes.
   }
-  return {};
+  return { ...(bundledUiTranslations as Record<string, string>) };
 }
 
 function saveCache(cache: Record<string, string>) {

@@ -10,7 +10,7 @@ import { headers } from 'next/headers';
 import { getToolTranslationWithFallback } from '@/lib/tool-translation-service';
 import { landingPagesData } from '@/data/landingPages';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.toolwala.co';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://toolwala.co';
 const SITE_NAME = 'ToolWala AI';
 
 /** English SERP copy that beats stale DB/admin titles. Privacy is the click reason. */
@@ -651,8 +651,8 @@ export function buildWebPageSchema(title: string, description: string, url: stri
     'inLanguage': locale === 'en' ? 'en-US' : `${locale}-${locale.toUpperCase()}`,
     'isPartOf': {
       '@type': 'WebSite',
-      '@id': 'https://www.toolwala.co/#website',
-      'url': 'https://www.toolwala.co/',
+      '@id': 'https://toolwala.co/#website',
+      'url': 'https://toolwala.co/',
       'name': 'ToolWala'
     }
   };
@@ -692,9 +692,9 @@ export function buildEnrichedToolJsonLd(tool: any, url: string, categoryName: st
     },
     provider: {
       '@type': 'Organization',
-      '@id': 'https://www.toolwala.co/#organization',
+      '@id': 'https://toolwala.co/#organization',
       name: 'ToolWala',
-      url: 'https://www.toolwala.co/',
+      url: 'https://toolwala.co/',
     },
   };
 }

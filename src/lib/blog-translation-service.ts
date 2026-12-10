@@ -1,29 +1,54 @@
 import fs from 'fs';
 import path from 'path';
 import type { BlogPost } from '@/types/blog';
+import bundledBlogTranslations from '@/data/blog_translations.json';
 
-const CACHE_FILE = path.join(process.cwd(), 'src/data/blog_translations.json');
-
-function loadCache(): Record<string, any> {
-  try {
-    if (fs.existsSync(CACHE_FILE)) {
-      return JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-    }
-  } catch (err) {
-    console.error('Failed to read blog_translations.json:', err);
-  }
-  return {};
+interface CachedBlogTranslation {
+  title?: string;
+  excerpt?: string;
+  content?: string;
+  seoMetadata?: {
+    title?: string;
+    description?: string;
+    keywords?: string;
+  };
+  faqs?: BlogPost['faqs'];
 }
 
-function saveCache(cache: Record<string, any>) {
+const CACHE_FILE = path.join(process.cwd(), 'src/data/blog_translations.json');
+let memoryCache: Record<string, CachedBlogTranslation> | null = null;
+let memoryCacheMtimeMs: number | null = null;
+
+function loadCache(): Record<string, CachedBlogTranslation> {
+  try {
+    if (fs.existsSync(CACHE_FILE)) {
+      const mtimeMs = fs.statSync(CACHE_FILE).mtimeMs;
+      if (!memoryCache || memoryCacheMtimeMs !== mtimeMs) {
+        memoryCache = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8')) as Record<string, CachedBlogTranslation>;
+        memoryCacheMtimeMs = mtimeMs;
+      }
+      return memoryCache;
+    }
+  } catch {
+    // Fall back to the bundled translation map on read-only/serverless runtimes.
+  }
+  if (!memoryCache) {
+    memoryCache = { ...(bundledBlogTranslations as Record<string, CachedBlogTranslation>) };
+  }
+  return memoryCache;
+}
+
+function saveCache(cache: Record<string, CachedBlogTranslation>) {
+  memoryCache = cache;
   try {
     const dir = path.dirname(CACHE_FILE);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Failed to write blog_translations.json:', err);
+    memoryCacheMtimeMs = fs.statSync(CACHE_FILE).mtimeMs;
+  } catch {
+    // Read-only runtime (e.g. Cloudflare Workers): keep in-memory cache only.
   }
 }
 

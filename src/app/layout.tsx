@@ -54,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // fallback
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.toolwala.co";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://toolwala.co";
   const parts = originalPathname.split('/');
   const cleanPath = ['hi', 'es', 'fr', 'de', 'pt', 'ar', 'id'].includes(parts[1])
     ? '/' + parts.slice(2).join('/')
@@ -286,14 +286,14 @@ const jsonLd = {
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://www.toolwala.co/#organization",
+      "@id": "https://toolwala.co/#organization",
       "name": "ToolWala",
-      "url": "https://www.toolwala.co/",
+      "url": "https://toolwala.co/",
       "logo": {
         "@type": "ImageObject",
-        "@id": "https://www.toolwala.co/#logo",
-        "url": "https://www.toolwala.co/icon-512.png",
-        "contentUrl": "https://www.toolwala.co/icon-512.png",
+        "@id": "https://toolwala.co/#logo",
+        "url": "https://toolwala.co/icon-512.png",
+        "contentUrl": "https://toolwala.co/icon-512.png",
         "caption": "ToolWala Logo",
         "inLanguage": "en-US",
         "width": 512,
@@ -303,12 +303,12 @@ const jsonLd = {
     },
     {
       "@type": "WebSite",
-      "@id": "https://www.toolwala.co/#website",
-      "url": "https://www.toolwala.co/",
+      "@id": "https://toolwala.co/#website",
+      "url": "https://toolwala.co/",
       "name": "ToolWala",
       "description": "Free PDF, image, and utility tools that run directly in your browser. Files stay on your device with zero cloud storage.",
       "publisher": {
-        "@id": "https://www.toolwala.co/#organization"
+        "@id": "https://toolwala.co/#organization"
       },
       "inLanguage": "en-US"
     }

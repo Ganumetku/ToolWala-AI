@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Calendar, Clock, ArrowRight, Sparkles, TrendingUp } from "lucide-react";
@@ -54,6 +54,18 @@ export default function BlogListClient({
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [page, setPage] = useState(initialPage);
 
+  useEffect(() => {
+    setPage(initialPage);
+  }, [initialPage]);
+
+  useEffect(() => {
+    setSearch(initialSearch);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory);
+  }, [initialCategory]);
+
   const filteredBlogs = useMemo(() => {
     let result = initialBlogs;
 
@@ -70,7 +82,7 @@ export default function BlogListClient({
       : undefined;
 
   const listForPagination = featuredPost
-    ? filteredBlogs.filter((b) => b.id !== featuredPost.id)
+    ? filteredBlogs.filter((b) => b.slug !== featuredPost.slug)
     : filteredBlogs;
 
   const { items: gridBlogs, totalPages, page: currentPage } = paginate(
@@ -87,7 +99,8 @@ export default function BlogListClient({
       if (cat !== "All") params.set("category", cat);
       if (search) params.set("q", search);
       const qs = params.toString();
-      router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
+      const targetBase = localizeHref(basePath);
+      router.replace(qs ? `${targetBase}?${qs}` : targetBase, { scroll: false });
     }
   };
 
@@ -100,7 +113,8 @@ export default function BlogListClient({
       if (selectedCategory !== "All") params.set("category", selectedCategory);
       if (search) params.set("q", search);
       const qs = params.toString();
-      router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
+      const targetBase = localizeHref(basePath);
+      router.replace(qs ? `${targetBase}?${qs}` : targetBase, { scroll: false });
     }
   };
 
@@ -152,7 +166,7 @@ export default function BlogListClient({
           <AnimatePresence mode="popLayout">
             {featuredPost && (
               <motion.div
-                key={`featured-${featuredPost.id}`}
+                key={`featured-${featuredPost.slug}`}
                 layout
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -222,7 +236,7 @@ export default function BlogListClient({
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    key={blog.id}
+                    key={blog.slug}
                     className="group flex flex-col justify-between rounded-[2rem] border border-gray-200 dark:border-white/5 bg-white dark:bg-white/[0.01] hover:bg-gray-50 dark:hover:bg-white/[0.02] shadow-sm hover:shadow-md dark:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden relative card-glow"
                   >
                     <Link href={localizeHref(`/blog/${blog.slug}`)} className="flex flex-col h-full">
@@ -284,7 +298,7 @@ export default function BlogListClient({
           <BlogPagination
             page={currentPage}
             totalPages={totalPages}
-            basePath={basePath === "/blog" ? basePath : undefined}
+            basePath={basePath === "/blog" && !search && selectedCategory === "All" ? localizeHref(basePath) : undefined}
             onPageChange={handlePageChange}
           />
         </div>
@@ -298,7 +312,7 @@ export default function BlogListClient({
               {trendingBlogs.map((trending, idx) => (
                 <Link
                   href={localizeHref(`/blog/${trending.slug}`)}
-                  key={trending.id}
+                  key={trending.slug}
                   className="flex gap-4 group pt-5 first:pt-0"
                 >
                   <span className="text-3xl font-black text-slate-400 dark:text-slate-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-none shrink-0 font-sans">

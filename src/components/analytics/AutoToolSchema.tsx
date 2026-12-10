@@ -58,8 +58,8 @@ export default function AutoToolSchema({ slug }: AutoToolSchemaProps) {
   }
 
   const url = locale === 'en'
-    ? `https://www.toolwala.co/tools/${cleanSlug}/`
-    : `https://www.toolwala.co/${locale}/tools/${cleanSlug}/`;
+    ? `https://toolwala.co/tools/${cleanSlug}/`
+    : `https://toolwala.co/${locale}/tools/${cleanSlug}/`;
 
   return (
     <ToolSchema
@@ -68,7 +68,7 @@ export default function AutoToolSchema({ slug }: AutoToolSchemaProps) {
       url={url}
       category={category}
       slug={cleanSlug}
-      imageUrl="https://www.toolwala.co/icon-512.png"
+      imageUrl="https://toolwala.co/icon-512.png"
       disableHowTo={true}
       locale={locale}
     />

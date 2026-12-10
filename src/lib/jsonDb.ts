@@ -1,5 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import bundledTools from '@/data/dynamic_tools.json';
+import bundledBlogs from '@/data/dynamic_blogs.json';
+import bundledLeads from '@/data/dynamic_leads.json';
+import bundledSettings from '@/data/dynamic_settings.json';
+import bundledToolTranslations from '@/data/tool_translations.json';
 
 const DATA_DIR = path.join(process.cwd(), 'src/data');
 
@@ -19,16 +24,15 @@ function getFilePath(filename: string): string {
 function readJSON<T>(filename: string, defaultValue: T): T {
   const filePath = getFilePath(filename);
   try {
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2), 'utf-8');
-      return defaultValue;
+    if (fs.existsSync(filePath)) {
+      const data = fs.readFileSync(filePath, 'utf-8');
+      return JSON.parse(data) as T;
     }
-    const data = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(data) as T;
-  } catch (err) {
-    console.error(`Error reading json file ${filename}:`, err);
-    return defaultValue;
+    fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2), 'utf-8');
+  } catch {
+    // On read-only or bundled runtimes (e.g. Cloudflare Workers), fall back to the bundled JSON imports.
   }
+  return Array.isArray(defaultValue) ? ([...defaultValue] as unknown as T) : defaultValue;
 }
 
 function writeJSON<T>(filename: string, data: T): void {
@@ -189,75 +193,13 @@ export interface LocalGlobalSetting {
 }
 
 export const jsonDb = {
-  getTools: () => readJSON<LocalTool[]>('dynamic_tools.json', [
-    {
-      id: 'bg-remover',
-      slug: 'bg-remover',
-      title: 'AI Background Remover',
-      description: 'Remove image backgrounds automatically in seconds.',
-      longDesc: 'Our advanced background removal tool leverages neural networks to identify and segment foreground elements, producing transparent PNGs with crisp details and smooth edges.',
-      categoryName: 'Creative & Design',
-      categorySlug: 'creative-design',
-      isPopular: true,
-      isFeatured: true,
-      isTrending: false,
-      published: true,
-      isPublished: true,
-      publishDate: null,
-      status: 'published',
-      icon: '🖼️',
-      toolType: 'AI Image Tool',
-      ctaButtonText: 'Remove Background',
-      inputs: [
-        { id: '1-1', name: 'image', label: 'Upload Image', type: 'file', required: true, order: 0 }
-      ],
-      faqs: [
-        { id: '1-f1', question: 'What image formats are supported?', answer: 'We support PNG, JPG, and WebP images up to 10MB in size.', order: 0 }
-      ],
-      articles: [
-        { id: '1-a1', title: 'Why background removal matters', content: 'Clean cutouts are essential for commercial product photography, web layouts, and corporate profiles.' }
-      ],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }
-  ]),
+  getTools: () => readJSON<LocalTool[]>('dynamic_tools.json', bundledTools as unknown as LocalTool[]),
   saveTools: (tools: LocalTool[]) => writeJSON('dynamic_tools.json', tools),
 
-  getBlogs: () => readJSON<LocalBlogPost[]>('dynamic_blogs.json', [
-    {
-      id: '1',
-      slug: 'why-local-ocr-is-the-future',
-      title: 'Why Browser-Native OCR is the Future of Data Safety',
-      excerpt: 'Traditional optical character recognition uploads documents to cloud databases. This article outlines the transition to client-side WebAssembly rendering, protecting sensitive data locally.',
-      content: 'Traditional optical character recognition (OCR) uploads documents to cloud databases. This article outlines the transition to client-side WebAssembly rendering, protecting sensitive data locally.\n\n### The Problem with Cloud OCR\nEvery time you upload a receipt, ID card, or invoice to a remote OCR server, you risk exposing sensitive information. Cloud services process your file, extract the text, and store it. In many cases, these files are saved for training models or analytics, which could violate privacy standards like GDPR.\n\n### Enter Client-Side WebAssembly\nWith advancements in WebAssembly (WASM), we can run powerful neural network models directly inside the browser. ToolWala AI uses Tesseract.js running locally in your browser sandbox. Your files never leave your computer, ensuring absolute privacy.',
-      thumbnail: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80',
-      category: 'PDF Tools',
-      tags: ['Security', 'OCR', 'WebAssembly'],
-      featured: true,
-      status: 'published',
-      publishedAt: '2026-06-04T05:54:22.719Z',
-      createdAt: '2026-06-04T05:54:22.719Z',
-      updatedAt: '2026-06-04T05:54:22.719Z',
-      author: {
-        name: 'ToolWala Editorial',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-        role: 'Tech Writer'
-      },
-      seoMetadata: {
-        title: 'Local OCR WebAssembly Data Safety | ToolWala',
-        description: 'Learn why processing character recognition inside the browser context outperforms cloud databases.'
-      },
-      readingTime: '3 min read'
-    }
-  ]),
+  getBlogs: () => readJSON<LocalBlogPost[]>('dynamic_blogs.json', bundledBlogs as unknown as LocalBlogPost[]),
   saveBlogs: (blogs: LocalBlogPost[]) => writeJSON('dynamic_blogs.json', blogs),
 
-  getLeads: () => readJSON<LocalContactLead[]>('dynamic_leads.json', [
-    { id: 'lead-1', name: 'John Doe', email: 'john@example.com', message: 'Hello, I would love to integrate your background remover into our corporate HR toolkit. Do you offer custom API pricing tiers?', status: 'new', createdAt: '2026-06-03T14:24:00Z' },
-    { id: 'lead-2', name: 'Jane Smith', email: 'jane@startup.co', message: 'The OCR engine failed on a vertical text screenshot. Is vertical Japanese character detection supported?', status: 'pending', createdAt: '2026-06-02T09:12:00Z' },
-    { id: 'lead-3', name: 'Mark Wilson', email: 'mark@designagency.net', message: 'I loved using the passport photo maker. Extremely clean cuts on hair edges! Shared with 10 teammates.', status: 'resolved', createdAt: '2026-06-01T17:40:00Z' },
-    { id: 'lead-4', name: 'Sarah Connor', email: 'sarah@resistance.org', message: 'AI cost calculations seem off. Is it calculated dynamically based on input tokens?', status: 'new', createdAt: '2026-06-01T08:05:00Z' }
-  ]),
+  getLeads: () => readJSON<LocalContactLead[]>('dynamic_leads.json', bundledLeads as unknown as LocalContactLead[]),
   saveLeads: (leads: LocalContactLead[]) => writeJSON('dynamic_leads.json', leads),
 
   getUsers: () => readJSON<LocalUser[]>('dynamic_users.json', [
@@ -274,12 +216,9 @@ export const jsonDb = {
   ]),
   saveApiConfigs: (configs: LocalApiConfig[]) => writeJSON('dynamic_api_configs.json', configs),
 
-  getSettings: () => readJSON<LocalGlobalSetting[]>('dynamic_settings.json', [
-    { id: 's1', key: 'site_title', value: 'ToolWala - AI Tools Suite', createdAt: new Date().toISOString() },
-    { id: 's2', key: 'seo_description', value: 'Discover the future of utility tools with our dynamic AI marketplace.', createdAt: new Date().toISOString() }
-  ]),
+  getSettings: () => readJSON<LocalGlobalSetting[]>('dynamic_settings.json', bundledSettings as unknown as LocalGlobalSetting[]),
   saveSettings: (settings: LocalGlobalSetting[]) => writeJSON('dynamic_settings.json', settings),
 
-  getToolTranslations: () => readJSON<LocalToolTranslation[]>('tool_translations.json', []),
+  getToolTranslations: () => readJSON<LocalToolTranslation[]>('tool_translations.json', bundledToolTranslations as unknown as LocalToolTranslation[]),
   saveToolTranslations: (translations: LocalToolTranslation[]) => writeJSON('tool_translations.json', translations)
 };

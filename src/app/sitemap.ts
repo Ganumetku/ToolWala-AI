@@ -12,7 +12,7 @@ import { INDIA_ONLY_SLUGS } from '@/lib/seo';
 export const revalidate = 3600; // Regenerate sitemap at most once per hour
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.toolwala.co';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://toolwala.co';
   
   // Get currently enabled locales and filter to SEO enabled ones
   const enabledLocales = getEnabledLocales();
